@@ -100,9 +100,10 @@ def test_unreachable_server_is_named():
 
 def test_usable_sentences():
     out, skipped = vc.usable_sentences(
-        "Guten  Morgen.\n\nGuten Morgen.\nEs sind 20 Grad.\n...\nÄpfel.")
+        "Guten  Morgen.\n\nGuten Morgen.\nEs sind 20 Grad.\n...\nÄpfel.\n"
+        "Wir sind in St. Petersburg.")
     assert out == ["Guten Morgen.", "Äpfel."]
-    assert skipped == 2
+    assert skipped == 3
 
 
 def test_bundled_lists_are_fully_usable():

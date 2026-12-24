@@ -32,6 +32,7 @@ from pathlib import Path
 from . import clean as clean_mod
 from . import metadata
 from .config import TIERS, Project
+from .validate import BAD_TEXT
 
 SENTENCES_DIR = Path(__file__).parent / "sentences"
 SEED = 602935868          # constant: the same delivery across the dataset
@@ -142,7 +143,8 @@ def sentence_lists() -> dict[str, int]:
 
 
 def usable_sentences(text: str) -> tuple[list[str], int]:
-    """(sentences, skipped). Digits are skipped because nobody can say how
+    """(sentences, skipped). Digits and abbreviations are skipped because
+    training refuses them, and because nobody can say how
     the server read them, and a wrong transcript is worse than none."""
     out: list[str] = []
     seen: set[str] = set()
@@ -152,7 +154,8 @@ def usable_sentences(text: str) -> tuple[list[str], int]:
         if not line or line in seen:
             continue
         seen.add(line)
-        if (re.search(r"\d", line) or len(line) > MAX_CHARS
+        if (re.search(r"\d", line) or BAD_TEXT.search(line)
+                or len(line) > MAX_CHARS
                 or not re.search(r"[^\W\d_]{2}", line)):
             skipped += 1
             continue
