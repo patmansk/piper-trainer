@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, get, patch, post, postWav } from "../api";
+import { ApiError, get, patch, post, postEmpty, postWav } from "../api";
 import { useJobStream } from "../hooks";
 import type {
   AuditionPreview,
@@ -32,6 +32,7 @@ export function VoicesPage({ name }: { name: string }) {
   // back to the server. Editable default, not a lock.
   const nameTouched = useRef(false);
   const [tier, setTier] = useState<string | null>(null);
+  const [espeak, setEspeak] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -67,9 +68,13 @@ export function VoicesPage({ name }: { name: string }) {
       .then((d) => {
         const t = d.config.tier ?? "medium";
         setTier(t);
+        setEspeak(d.config.espeak_voice ?? "en-us");
         if (!nameTouched.current) setVoiceName(`${name}-${t}`);
       })
-      .catch(() => setTier("medium"));
+      .catch(() => {
+        setTier("medium");
+        setEspeak("en-us");
+      });
   }, [name]);
 
   async function doExport() {
@@ -158,7 +163,9 @@ export function VoicesPage({ name }: { name: string }) {
         </table>
       )}
 
-      <Audition name={name} ckpts={ckpts} />
+      {espeak && (
+        <Audition name={name} ckpts={ckpts} sample={sampleText(espeak)} />
+      )}
 
       <h2>Export a checkpoint</h2>
       <form onSubmit={(e) => { e.preventDefault(); void doExport(); }}>
@@ -210,9 +217,22 @@ export function VoicesPage({ name }: { name: string }) {
 // One held-out sentence through each of the newest checkpoints (or a
 // hand-picked set), rendered A/B/C. Each take is a real ONNX export, so
 // the job takes minutes — the copy says so before the button does it.
-const AUDITION_TEXT = "Testing one two three. This is how the voice sounds today.";
+const SAMPLE_TEXT: Record<string, string> = {
+  en: "Testing one two three. This is how the voice sounds today.",
+  de: "Es tut mir leid, Dave. Die Temperatur im Wohnzimmer beträgt neunzehn Grad.",
+};
+const sampleText = (espeakVoice: string | null | undefined): string =>
+  SAMPLE_TEXT[(espeakVoice ?? "en").split("-")[0]] ?? SAMPLE_TEXT.en;
 
-function Audition({ name, ckpts }: { name: string; ckpts: Checkpoint[] }) {
+function Audition({
+  name,
+  ckpts,
+  sample,
+}: {
+  name: string;
+  ckpts: Checkpoint[];
+  sample: string;
+}) {
   const runs = useMemo(
     () =>
       ckpts
@@ -231,7 +251,7 @@ function Audition({ name, ckpts }: { name: string; ckpts: Checkpoint[] }) {
     }
   }, [runs]);
 
-  const [audText, setAudText] = useState(AUDITION_TEXT);
+  const [audText, setAudText] = useState(sample);
   const [jobId, setJobId] = useState<string | null>(null);
   const [audErr, setAudErr] = useState("");
   const [aud, setAud] = useState<AuditionPreview | null>(null);
@@ -371,7 +391,9 @@ function VoiceTuner(props: {
   );
   const [noiseW, setNoiseW] = useState(String(voice.inference.noise_w ?? 0.8));
   const [text, setText] = useState(
-    "All it took was nine thousand credits and a very patient machine.",
+    voice.espeak_voice?.startsWith("de")
+      ? sampleText("de")
+      : "All it took was nine thousand credits and a very patient machine.",
   );
   const [saying, setSaying] = useState(false);
   const [sayErr, setSayErr] = useState("");
@@ -500,6 +522,48 @@ function VoiceTuner(props: {
         </a>{" "}
         (both files are required to use the voice)
       </p>
+      <DeployButton name={name} stem={voice.stem} />
     </>
+  );
+}
+
+// Shown only where the launcher has the host-side installer set up.
+function DeployButton({ name, stem }: { name: string; stem: string }) {
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    get<{ available: boolean }>("/deploy")
+      .then((d) => setAvailable(d.available))
+      .catch(() => setAvailable(false));
+  }, []);
+
+  async function doDeploy(): Promise<void> {
+    setBusy(true);
+    setMsg("");
+    setErr("");
+    try {
+      const r = await postEmpty<{ message: string }>(
+        `/projects/${name}/voices/${stem}/deploy`,
+      );
+      setMsg(r.message);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!available) return null;
+  return (
+    <p className="row">
+      <button disabled={busy} onClick={() => void doDeploy()}>
+        {busy ? "installing…" : "install in Home Assistant"}
+      </button>
+      {msg && <span className="muted">{msg}</span>}
+      {err && <span className="error">{err}</span>}
+    </p>
   );
 }

@@ -88,6 +88,9 @@ export function TrainPage({ name }: { name: string }) {
   const [mode, setMode] = useState<Mode>(savedDials.mode ?? "continue");
   const [warmSel, setWarmSel] = useState("");
   const [epochs, setEpochs] = useState(savedDials.epochs ?? "1000");
+  // Only a typed number is remembered. Storing the computed default would
+  // pin the value from a visit before the dataset existed.
+  const epochsTyped = useRef(savedDials.epochs !== undefined);
   const [batch, setBatch] = useState(savedDials.batch ?? "32");
   const [skip, setSkip] = useState(savedDials.skip ?? false);
   const [preview, setPreview] = useState<TrainPreview | null>(null);
@@ -110,7 +113,12 @@ export function TrainPage({ name }: { name: string }) {
     try {
       sessionStorage.setItem(
         `piper-train-dials:${name}`,
-        JSON.stringify({ mode, epochs, batch, skip }),
+        JSON.stringify({
+          mode,
+          epochs: epochsTyped.current ? epochs : undefined,
+          batch,
+          skip,
+        }),
       );
     } catch {
       // storage unavailable (private mode etc.) — defaults are fine
@@ -190,7 +198,15 @@ export function TrainPage({ name }: { name: string }) {
           ...cks.filter((c) => c.source === "run").map((c) => c.epoch ?? -1),
         );
         if (savedDials.epochs === undefined) {
-          setEpochs(ep >= 0 ? "1000" : "4000");
+          // Fine-tuning effort follows the material: about a million clip
+          // passes, so 1800 clips get 600 epochs instead of days of 4000.
+          const warm = d.config.catalog_path || cks.length > 0;
+          const rows = d.dataset.rows;
+          const fresh =
+            warm && rows > 0
+              ? Math.min(4000, Math.max(300, Math.round(1e4 / rows) * 100))
+              : 4000;
+          setEpochs(String(ep >= 0 ? 1000 : fresh));
         }
       })
       .catch((e: Error) => {
@@ -614,7 +630,10 @@ export function TrainPage({ name }: { name: string }) {
             min={1}
             value={epochs}
             style={{ width: "7em" }}
-            onChange={(e) => setEpochs(e.target.value)}
+            onChange={(e) => {
+              epochsTyped.current = true;
+              setEpochs(e.target.value);
+            }}
           />
         </label>
         <label className="inline">

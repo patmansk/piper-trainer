@@ -19,6 +19,7 @@ STAGES = ("sources", "prepare", "transcribe", "audit", "train", "voices")
 # no stage at all — a checkpoint fetch must not light up a pipeline dot.
 KIND_STAGE = {
     "ingest": "sources",
+    "voice-clone": "sources",
     "prepare": "prepare",
     "transcribe": "transcribe",
     "validate": "audit",
@@ -110,6 +111,9 @@ def compute(proj: config.Project, jobs: list[dict]) -> dict:
     n_src = (sum(1 for p in proj.raw.iterdir()
                  if p.is_file() and p.suffix.lower() in prepare_mod.AUDIO_EXT)
              if proj.raw.exists() else 0)
+    # Clips from a cloned voice arrive cut and with their exact text, so
+    # prepare and transcribe have no work and must not hold up training.
+    cloned = bool(proj.get("voice_clone")) and n_wavs > 0 and n_src == 0
     n_quarantine = (len(list((proj.dataset / "quarantine").glob("*")))
                     if (proj.dataset / "quarantine").exists() else 0)
     has_ckpt = bool(list(proj.root.glob(
@@ -126,6 +130,9 @@ def compute(proj: config.Project, jobs: list[dict]) -> dict:
     findings = _audit_findings(stage_jobs["audit"])
 
     def requirements(stage: str) -> list[dict]:
+        if cloned and stage in ("sources", "prepare", "transcribe"):
+            return [{"met": True,
+                     "text": f"{n_wavs} clips from a cloned voice"}]
         if stage == "sources":
             return [{"met": n_src > 0,
                      "text": f"{n_src} source files in raw/"}]
@@ -190,6 +197,8 @@ def compute(proj: config.Project, jobs: list[dict]) -> dict:
             status = "attn"
         elif (last[stage] and last[stage]["state"] == "succeeded"
                 and not superseded[stage]):
+            status = "done"
+        elif cloned and stage in ("sources", "prepare", "transcribe"):
             status = "done"
         elif stage == "sources":
             # The entry point never locks: with no files yet it is the

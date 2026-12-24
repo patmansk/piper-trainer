@@ -83,6 +83,17 @@ VARIANT=cuda ./run.sh doctor         # NVIDIA box — set VARIANT on every run.s
 SHELL_IN=1 VARIANT=cuda ./run.sh     # drop into a shell for poking around
 ```
 
+### AMD cards other than Strix Halo
+
+`run.sh` detects the GPU (`ROCM_ARCH` overrides) and picks the torch build:
+gfx1151 uses AMD's nightly index, everything else PyTorch's stable ROCm 6.4
+wheels. Those ship kernels for every AMD card, so the build keeps only the
+ones for yours, which saves about 6 GB. Verified on an RX 7900 XTX (gfx1100).
+
+At run time only the largest GPU is passed to ROCm, so the graphics unit of a
+Ryzen is never picked. On gfx110x `HSA_ENABLE_SDMA=0` is set, because
+training otherwise ends in a GPU memory access fault.
+
 ### One image per hardware profile
 
 `VARIANT` (rocm | cuda | cpu) selects which local image every `run.sh`
@@ -308,6 +319,47 @@ recordings/
 ```
 
 Deliberately human-readable and toolchain-compatible: every file works with the bare piper1-gpl CLI. The dataset is the durable asset — it outlives Piper, VITS, and this project.
+
+## Training from a cloned voice
+
+With a speech server that already holds a cloned voice, no recordings are
+needed: it reads a sentence list, and the clips arrive cut and with their
+exact text. Prepare and transcribe drop out.
+
+```bash
+VOICE_CLONE_URL=http://192.168.1.10:3900 \
+VOICE_CLONE_KEY_FILE=~/.config/voice-server-key ./run.sh serve
+```
+
+The server has to speak the ElevenLabs API and return WAV
+([VoiceStudio](https://github.com/debpalash/VoiceStudio) does). Inside the
+container `localhost` is the container itself; for a server on the same
+machine use `http://host.containers.internal:3900` with podman.
+
+The sources page then offers **use a cloned voice**: pick the voice, a
+sentence list (German is built in, any other language takes your own
+sentences) and start. An interrupted run continues where it stopped.
+
+Clones sometimes drop words or leak their reference text. **Sort out garbled
+clips** transcribes every clip with Whisper on the GPU, ROCm included, and
+moves mismatches to `dataset/quarantine`; `restore` brings them back. The
+model (`PIPER_TRAINER_CHECK_MODEL`, default `openai/whisper-large-v3-turbo`)
+is downloaded once, about 1.6 GB.
+
+Only clone voices you have the right to use.
+
+## Desktop launcher and Home Assistant button
+
+`contrib/install.sh` puts **Piper Trainer** into the application menu. It
+runs `run.sh serve` as a systemd user service with the settings from
+`~/.config/piper-trainer/launcher.conf` and opens the browser. Closing the
+browser does not stop a training run; logging out does.
+
+With `~/.config/piper-trainer/homeassistant.conf` in place it also enables
+**install in Home Assistant** on the voices page. The container never sees
+SSH keys or tokens: it writes a request into the workspace, and a user unit on
+the host copies the voice and restarts the Piper app. Both files are
+documented at the top of the scripts in `contrib/`.
 
 ## API server and web UI
 

@@ -36,4 +36,4 @@ asyncio_mode = "auto"
 where = ["src"]
 
 [tool.setuptools.package-data]
-piper_trainer = ["api/catalog_snapshot.json", "ui/*"]
+piper_trainer = ["api/catalog_snapshot.json", "sentences/*", "ui/*"]

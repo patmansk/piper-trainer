@@ -40,6 +40,7 @@ export const stageHref = (stage: StageName, name: string): string =>
 // vocabulary may surface; everywhere else speaks this.
 const KIND_TEXT: Record<string, string> = {
   ingest: "adding sources",
+  "voice-clone": "reading sentences",
   prepare: "preparing clips",
   transcribe: "writing transcripts",
   validate: "checking the dataset",

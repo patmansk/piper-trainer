@@ -27,10 +27,11 @@ from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import doctor, export as export_mod, peaks, prepare, say as say_mod
+from .. import (doctor, export as export_mod, peaks, prepare, say as say_mod,
+                voiceclone)
 from ..config import Project, TIERS
 from ..lock import LockBusy
-from . import catalog, dataset as dataset_mod, settings
+from . import catalog, dataset as dataset_mod, deploy, settings
 from . import stages as stages_mod
 from .jobs import JobError, JobManager
 
@@ -229,6 +230,24 @@ def create_app(workspace: Path | None = None,
     @app.get("/api/tiers")
     def tiers():
         return TIERS
+
+    # --------------------------------------------------------- voice clone
+
+    @app.get("/api/voice-clone")
+    def voice_clone_info():
+        """What the sources page needs to offer a cloned voice. The key is
+        never part of the answer."""
+        out = {"configured": False, "voices": [], "error": None,
+               "sentence_lists": voiceclone.sentence_lists()}
+        server = voiceclone.Server.from_env()
+        if server is None:
+            return out
+        out["configured"] = True
+        try:
+            out["voices"] = server.voices()
+        except voiceclone.ServerError as exc:
+            out["error"] = str(exc)
+        return out
 
     # ------------------------------------------------------------ projects
 
@@ -746,6 +765,22 @@ def create_app(workspace: Path | None = None,
             return FileResponse(json_path, filename=json_path.name,
                                 media_type="application/json")
         raise HTTPException(400, "file must be 'onnx' or 'json'")
+
+    @app.get("/api/deploy")
+    def deploy_info():
+        return {"available": deploy.available(ws_root)}
+
+    @app.post("/api/projects/{project_id}/voices/{stem}/deploy")
+    def deploy_voice(project_id: str, stem: str):
+        proj = project_or_404(project_id)
+        onnx, json_path = voice_or_404(proj, stem)
+        problems = export_mod.verify(onnx, json_path)
+        if problems:
+            raise HTTPException(409, "; ".join(problems))
+        try:
+            return deploy.deploy(ws_root, onnx, json_path)
+        except deploy.DeployError as exc:
+            raise HTTPException(502, str(exc)) from None
 
     # ------------------------------------------------------------- previews
     # §2/§4.5: a preview is a job variant — same lifecycle, same log

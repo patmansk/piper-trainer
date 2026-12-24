@@ -38,6 +38,7 @@ from .. import metadata, metrics as metrics_mod, prepare, train as train_mod
 from .. import say as say_mod
 from .. import transcribe as transcribe_mod
 from .. import validate as validate_mod
+from .. import voiceclone
 from ..config import Project, TIERS
 from ..lock import project_lock
 from ..validate import validate_dataset
@@ -387,6 +388,54 @@ def _ingest(project: Project, params: dict, emit) -> dict:
         project.set(transcripts_provided=True)
         result["transcripts_written"] = written
     return result
+
+
+def _voice_clone(project: Project, params: dict, emit) -> dict:
+    """Dataset from a cloned voice: generate, then check on the GPU."""
+    server = voiceclone.Server.from_env()
+    if server is None:
+        raise RuntimeError("no voice server configured (VOICE_CLONE_URL)")
+    voice_id = params.get("voice_id")
+    if not voice_id:
+        raise RuntimeError("no voice selected")
+    family = _espeak_voice(project, params).split("-")[0]
+    text = (params.get("sentences") or "").strip()
+    sentences, skipped = voiceclone.usable_sentences(
+        text or voiceclone.bundled_sentences(family))
+    limit = params.get("limit")
+    if limit:
+        sentences = sentences[:int(limit)]
+    if not sentences:
+        raise RuntimeError("no usable sentences")
+    if skipped:
+        print(f"skipped {skipped} sentences (digits, too long, or no words)",
+              flush=True)
+
+    def progress(done: int, total: int) -> None:
+        emit("PROGRESS", {"current": done, "total": total, "unit": "sentence"})
+
+    emit("TARGET", {"total": len(sentences), "unit": "sentence"})
+    print(f"generating {len(sentences)} sentences", flush=True)
+    stats = voiceclone.generate(
+        project, server, voice_id, sentences, tier=_tier(project, params),
+        language=family, voice_name=params.get("voice_name"),
+        on_progress=progress)
+    stats["skipped_sentences"] = skipped
+    if params.get("check", True):
+        from ..asr import Whisper
+        print("loading speech recognition for the clip check", flush=True)
+        # The first run downloads the model; a bar stuck at "60/60
+        # sentences" would look like a hang.
+        emit("PROGRESS", {"current": 0, "total": stats["clips"],
+                          "unit": "check"})
+        whisper = Whisper()
+        print(f"checking clips on {whisper.device}", flush=True)
+        stats.update(voiceclone.check(
+            project, family, whisper,
+            on_progress=lambda d, t: emit(
+                "PROGRESS", {"current": d, "total": t, "unit": "check"})))
+        stats["clips"] -= stats["mismatches"]
+    return {"stats": stats}
 
 
 def _fetch_checkpoint(project: Project, params: dict, emit) -> dict:
@@ -911,6 +960,7 @@ def _preview(project: Project, params: dict, emit) -> dict:
 
 
 HANDLERS = {
+    "voice-clone": _voice_clone,
     "prepare": _prepare,
     "transcribe": _transcribe,
     "validate": _validate,

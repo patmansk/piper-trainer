@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Host side of the "install in Home Assistant" button.
+#
+# The container only drops a request into <workspace>/.deploy/requests. This
+# script runs as your user, copies the voice over SSH and restarts the Piper
+# app, so SSH keys and the Home Assistant token never enter the container.
+#
+# ~/.config/piper-trainer/homeassistant.conf:
+#   WORKSPACE=/home/me/piper-trainer-data
+#   HA_SSH=haos                              # host from ~/.ssh/config
+#   HA_VOICE_DIR=/share/piper
+#   HA_URL=http://homeassistant.local:8123
+#   HA_TOKEN_FILE=/home/me/.config/ha-token  # long-lived access token
+#   HA_PIPER_APP=core_piper
+set -uo pipefail
+
+# shellcheck disable=SC1090
+source "${1:-$HOME/.config/piper-trainer/homeassistant.conf}"
+WORKSPACE="$(realpath "$WORKSPACE")"
+HA_VOICE_DIR="${HA_VOICE_DIR:-/share/piper}"
+HA_PIPER_APP="${HA_PIPER_APP:-core_piper}"
+
+# The request comes out of a container: accept nothing but plain voice files
+# inside the workspace (realpath also resolves symlinks pointing elsewhere).
+voice_file() {
+    local path
+    path="$(realpath -e -- "$WORKSPACE/$1" 2>/dev/null)" || return 1
+    [[ "$path" == "$WORKSPACE"/*/out/* ]] || return 1
+    [[ "$(basename "$path")" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*\.onnx(\.json)?$ ]] || return 1
+    printf '%s\n' "$path"
+}
+
+remote() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$HA_SSH" "$@"; }
+
+install_voice() {
+    local request="$1" rel path name sum
+    while IFS= read -r rel; do
+        path="$(voice_file "$rel")" || { echo "refused file: $rel"; return 1; }
+        name="$(basename "$path")"
+        sum="$(sha256sum < "$path" | cut -d' ' -f1)"
+        # Through a temporary name: Piper must never load half a model.
+        # Plain "cat" because scp needs an SFTP server the SSH app may lack.
+        remote "set -e; sudo mkdir -p '$HA_VOICE_DIR'
+                sudo tee '$HA_VOICE_DIR/$name.part' >/dev/null
+                echo '$sum  $HA_VOICE_DIR/$name.part' | sudo sha256sum -c - >/dev/null
+                sudo mv '$HA_VOICE_DIR/$name.part' '$HA_VOICE_DIR/$name'" \
+            < "$path" 2>&1 || { echo "copying $name failed"; return 1; }
+        sleep 2     # some SSH apps drop connections in quick succession
+    done < <(jq -r '.files[]' "$request")
+
+    # Token over stdin: arguments are visible to every process on the host.
+    printf 'header = "Authorization: Bearer %s"\n' "$(cat "$HA_TOKEN_FILE")" |
+        curl -sfS -m 120 -K - -o /dev/null -X POST \
+            -H 'Content-Type: application/json' \
+            -d "{\"addon\":\"$HA_PIPER_APP\"}" \
+            "$HA_URL/api/services/hassio/addon_restart" 2>&1 ||
+        { echo "voice copied, but restarting Piper failed"; return 1; }
+}
+
+mkdir -p "$WORKSPACE/.deploy/requests" "$WORKSPACE/.deploy/results"
+shopt -s nullglob
+for request in "$WORKSPACE"/.deploy/requests/*.json; do
+    id="$(basename "$request" .json)"
+    if [[ ! "$id" =~ ^[0-9a-f]{16}$ || -L "$request" ]]; then rm -f "$request"; continue; fi
+    if out="$(install_voice "$request")"; then
+        ok=true; message="installed; choose the voice in Home Assistant under Settings > Voice assistants"
+    else
+        ok=false; message="$(tail -n 3 <<<"$out")"
+    fi
+    rm -f "$request"
+    tmp="$(mktemp "$WORKSPACE/.deploy/results/.XXXXXX")"
+    jq -n --argjson ok "$ok" --arg message "$message" '{ok:$ok,message:$message}' > "$tmp"
+    chmod 644 "$tmp"
+    mv "$tmp" "$WORKSPACE/.deploy/results/$id.json"
+done

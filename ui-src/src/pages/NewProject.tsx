@@ -39,14 +39,16 @@ export function NewProjectPage() {
         setCat(c);
         const langs = Object.keys(c.languages).sort();
         if (langs.length > 0) {
-          setLang(langs[0]);
-          const locales = Object.keys(c.languages[langs[0]]).sort();
+          const own = navigator.language.split("-")[0];
+          const first = langs.includes(own) ? own : langs[0];
+          setLang(first);
+          const locales = Object.keys(c.languages[first]).sort();
           if (locales.length > 0) {
             setLocale(locales[0]);
-            const voices = Object.keys(c.languages[langs[0]][locales[0]]).sort();
+            const voices = Object.keys(c.languages[first][locales[0]]).sort();
             if (voices.length > 0) {
               setVoice(voices[0]);
-              setQuality(c.languages[langs[0]][locales[0]][voices[0]][0] ?? "");
+              setQuality(c.languages[first][locales[0]][voices[0]][0] ?? "");
             }
           }
         }

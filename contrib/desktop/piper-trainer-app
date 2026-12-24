@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Start piper-trainer as a user service and open it in the browser.
+#   piper-trainer-app          start if needed, open the page
+#   piper-trainer-app stop     stop it (asks first while a job is running)
+#
+# ~/.config/piper-trainer/launcher.conf holds run.sh settings as KEY=value
+# (WORKSPACE, VOICE_CLONE_URL, VOICE_CLONE_KEY_FILE, HOMEASSISTANT_DEPLOY,
+# API_PORT). Closing the browser never stops a training run.
+set -uo pipefail
+UNIT=piper-trainer.service
+conf="$HOME/.config/piper-trainer/launcher.conf"
+port="$(sed -n 's/^API_PORT=//p' "$conf" 2>/dev/null | tail -1)"
+url="http://localhost:${port:-8000}"
+
+busy() {
+    local p
+    for p in $(curl -sf -m 5 "$url/api/projects" | jq -r '.[].name' 2>/dev/null); do
+        curl -sf -m 5 "$url/api/projects/$p/jobs" |
+            jq -e 'any(.[]; .state == "running" or .state == "queued")' >/dev/null && return 0
+    done
+    return 1
+}
+
+if [[ "${1:-}" == stop ]]; then
+    if busy && command -v kdialog >/dev/null; then
+        kdialog --title "Piper Trainer" --warningcontinuecancel \
+            "A job is still running and would be interrupted. Stop anyway?" || exit 0
+    fi
+    exec systemctl --user stop "$UNIT"
+fi
+
+systemctl --user start "$UNIT"
+for _ in $(seq 60); do
+    curl -sf -m 2 "$url/api/health" >/dev/null && exec xdg-open "$url"
+    sleep 1
+done
+msg="Piper Trainer did not start. Details: journalctl --user -u $UNIT"
+if command -v kdialog >/dev/null; then kdialog --error "$msg"; else echo "$msg" >&2; fi
+exit 1

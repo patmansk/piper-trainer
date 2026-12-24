@@ -3,6 +3,7 @@ import { get, post, upload } from "../api";
 import { usePoll } from "../hooks";
 import { Consequence } from "../shell";
 import type { Job, SourceInfo } from "../types";
+import { VoiceClonePanel } from "./VoiceClone";
 
 // Sources (workorder-04 A5): the ingest form and the raw/ list, carved
 // out of the old overview with behavior unchanged. Fetch caps and the
@@ -143,7 +144,9 @@ export function SourcesPage({ name }: { name: string }) {
         raw recordings land in raw/ — prepare turns them into clips
       </p>
 
-      <h2>add sources</h2>
+      <VoiceClonePanel name={name} hasSources={sources.length > 0} />
+
+      <h2>add recordings</h2>
       <form
         className="row"
         onSubmit={(e) => {

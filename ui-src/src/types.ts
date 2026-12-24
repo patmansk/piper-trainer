@@ -71,6 +71,14 @@ export interface EspeakVoices {
   voices: string[];
 }
 
+// GET /api/voice-clone: a speech server holding cloned voices.
+export interface VoiceCloneInfo {
+  configured: boolean;
+  voices: { id: string; name: string; category: string | null }[];
+  error: string | null;
+  sentence_lists: Record<string, number>;
+}
+
 export interface SourceInfo {
   name: string;
   codec?: string | null;
