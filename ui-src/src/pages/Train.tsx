@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, get, getText, post, postEmpty } from "../api";
+import { ask, t } from "../i18n";
 import { lossHistory, percentDone, summarize, summaryText } from "../joblog";
 import type { LossPoint } from "../joblog";
 import { progressText, useJobStream } from "../hooks";
@@ -398,7 +399,7 @@ export function TrainPage({ name }: { name: string }) {
         : mode === "warm"
           ? `warmstart: ${n} epochs from ${warmPath}`
           : `scratch: ${n} epochs from nothing`;
-    if (!confirm(`Start training?\n${what}`)) return;
+    if (!ask(`Start training?\n${what}`)) return;
     try {
       const job2 = await post<Job>(`/projects/${name}/jobs`, {
         kind: "train",
@@ -822,7 +823,7 @@ function LossCanvas({
     if (points.length < 2) {
       ctx.fillStyle = "#777";
       ctx.font = "12px sans-serif";
-      ctx.fillText(note ?? "waiting for the first epochs…", 12, 24);
+      ctx.fillText(t(note ?? "waiting for the first epochs…"), 12, 24);
       return;
     }
     const padL = 52;

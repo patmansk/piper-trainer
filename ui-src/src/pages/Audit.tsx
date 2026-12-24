@@ -8,6 +8,7 @@
 // job exactly like the Project page does.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { get, patch, post } from "../api";
+import { ask } from "../i18n";
 import { usePoll } from "../hooks";
 import type {
   Dataset,
@@ -167,7 +168,7 @@ export function AuditPage({ name }: { name: string }) {
 
   async function applyClean() {
     const n = data?.rows.filter((r) => !r.quarantined).length ?? 0;
-    if (!window.confirm(
+    if (!ask(
       `Apply clean? Clips with findings move to dataset/quarantine/ ` +
         `(nothing is deleted; restore brings them back).\n${n} rows in table.`,
     )) return;
@@ -413,7 +414,7 @@ export function AuditPage({ name }: { name: string }) {
                     <button onClick={() => setEditing(null)}>cancel</button>
                   </>
                 ) : (
-                  <span>{r.text}</span>
+                  <span translate="no">{r.text}</span>
                 )}
               </td>
             </tr>

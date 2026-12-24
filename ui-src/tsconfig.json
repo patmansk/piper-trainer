@@ -5,6 +5,8 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
+    "jsxImportSource": "@i18n",
+    "paths": { "@i18n/*": ["./src/i18n/*"] },
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

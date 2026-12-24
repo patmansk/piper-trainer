@@ -8,7 +8,12 @@ import { defineConfig } from "vite";
 // the bundle lands where the running server (and the ptt test container)
 // can serve it without any copy step.
 export default defineConfig({
-  plugins: [react()],
+  // Every JSX element passes through src/i18n/jsx-runtime.ts, which
+  // translates texts on their way to the DOM.
+  plugins: [react({ jsxImportSource: "@i18n" })],
+  resolve: {
+    alias: { "@i18n": "/src/i18n" }, // relative to this directory
+  },
   base: "/ui/",
   build: { outDir: "../src/piper_trainer/ui", emptyOutDir: true },
   server: {

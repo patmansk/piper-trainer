@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, del, fileUrl, get, post, postEmpty } from "../api";
+import { ask } from "../i18n";
 import type { Job, Peaks, PreviewRow, Region, SourceInfo } from "../types";
 import { Wave } from "../components/Wave";
 import { Consequence, Panel } from "../shell";
@@ -159,7 +160,7 @@ export function PreparePage({ name }: { name: string }) {
 
   async function promote(row: PreviewRow): Promise<void> {
     setError("");
-    if (!confirm(`Run the full prepare with these parameters?\n${JSON.stringify(row.params)}`))
+    if (!ask(`Run the full prepare with these parameters?\n${JSON.stringify(row.params)}`))
       return;
     try {
       await postEmpty(`/projects/${name}/previews/${row.id}/promote`);
@@ -170,7 +171,7 @@ export function PreparePage({ name }: { name: string }) {
   }
 
   async function prune(): Promise<void> {
-    if (!confirm("Delete all previews? They are freely discardable.")) return;
+    if (!ask("Delete all previews? They are freely discardable.")) return;
     await del(`/projects/${name}/previews`).catch(() => undefined);
     setSelectedId(null);
     sweepFp.current = ""; // force the next poll to redraw
@@ -194,7 +195,7 @@ export function PreparePage({ name }: { name: string }) {
   // backend moves it to .trash, so a mistyped confirm is recoverable.
   async function deleteCurrent(): Promise<void> {
     if (!source) return;
-    if (!confirm(`Move "${source}" to .trash? Nothing is destroyed.`)) return;
+    if (!ask(`Move "${source}" to .trash? Nothing is destroyed.`)) return;
     setError("");
     setMessage("");
     try {

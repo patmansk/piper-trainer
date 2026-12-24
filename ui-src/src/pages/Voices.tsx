@@ -145,7 +145,7 @@ export function VoicesPage({ name }: { name: string }) {
                 style={{ cursor: "pointer" }}
                 className={v.stem === sel ? "selected" : undefined}
               >
-                <td>{v.stem}</td>
+                <td translate="no">{v.stem}</td>
                 <td>{v.quality ?? "-"}</td>
                 <td>{v.checkpoint_epoch ?? "-"}</td>
                 <td>{fmtMB(v.size_bytes)}</td>

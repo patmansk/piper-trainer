@@ -12,7 +12,7 @@ import { SourcesPage } from "./pages/Sources";
 import { TranscribePage } from "./pages/Transcribe";
 import { TrainPage } from "./pages/Train";
 import { VoicesPage } from "./pages/Voices";
-import { ProjectShell, ThemeToggle } from "./shell";
+import { LangToggle, ProjectShell, ThemeToggle } from "./shell";
 import type { StageName } from "./types";
 
 type Route =
@@ -180,6 +180,7 @@ export default function App() {
           <a href="#/doctor">Doctor</a>
         </nav>
         <span className="spacer" />
+        <LangToggle />
         <ThemeToggle />
         <Health />
       </header>

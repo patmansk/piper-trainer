@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { get, postEmpty } from "./api";
+import { lang, setLang } from "./i18n";
 import { durationText, progressText, useStages } from "./hooks";
 import type { Job, JobRef, StageName, StagesData } from "./types";
 
@@ -68,6 +69,20 @@ export function useTheme(): [string, () => void] {
     localStorage.setItem("ptt-theme", theme);
   }, [theme]);
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
+}
+
+// Offers the other language in that language, so it can be found either way.
+export function LangToggle() {
+  return (
+    <button
+      type="button"
+      className="ghost"
+      translate="no"
+      onClick={() => setLang(lang === "de" ? "en" : "de")}
+    >
+      {lang === "de" ? "English" : "Deutsch"}
+    </button>
+  );
 }
 
 export function ThemeToggle() {
@@ -143,11 +158,12 @@ function IdentityBar(props: {
   return (
     <header className="identity">
       <a href="#/projects">← projects</a>
-      <strong>{props.name}</strong>
+      <strong translate="no">{props.name}</strong>
       {data && <span className="tag">{data.project.voice}</span>}
       <a href={`#/project/${props.name}/activity`}>activity</a>
       <span className="status-line">{line}</span>
       <span className="spacer" />
+      <LangToggle />
       <ThemeToggle />
       <details className="overflow">
         <summary aria-label="more">⋯</summary>

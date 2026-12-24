@@ -405,6 +405,8 @@ docker compose --profile cpu  run --rm --service-ports trainer-cpu serve --host 
 
 The React UI is served at `/` (`/ui/`) — project list and detail, upload, checkpoint picker, run/cancel buttons, the prepare tuner with waveform previews, and a live log tail. Sources live in `ui-src/` (Vite + React + TypeScript); the built bundle is not committed — the image builds it, and local `npm run build` inside `ui-src/` writes it straight into `src/piper_trainer/ui/`.
 
+The UI speaks English and German: it follows the browser language, and the button at the top right switches. German texts live in `ui-src/src/i18n/de.ts`; `npm run i18n` lists interface texts that have no German entry yet (they appear in English). Text output of the jobs themselves stays English.
+
 The job runner (`api/jobs.py`) makes four decisions worth knowing before you extend it:
 
 - **Jobs are processes, not threads.** Each job is `python -m piper_trainer.api.runner <job-dir>` in its own session; a crash or OOM kill cannot take the API down. `job.json` is the record, written only by the manager (atomic tmp+rename). The runner never touches it — it reports through structured stdout lines (`##TARGET`/`##PROGRESS`/`##RESULT` + JSON) and its exit code, so there is no two-writer race by construction.

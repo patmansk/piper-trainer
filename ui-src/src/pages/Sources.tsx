@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { get, post, upload } from "../api";
+import { ask } from "../i18n";
 import { usePoll } from "../hooks";
 import { Consequence } from "../shell";
 import type { Job, SourceInfo } from "../types";
@@ -112,7 +113,7 @@ export function SourcesPage({ name }: { name: string }) {
     const names = [...sel];
     if (names.length === 0) return;
     if (
-      !confirm(
+      !ask(
         `Move ${names.length} source file(s) to .trash?\n${names.join("\n")}\nNothing is destroyed.`,
       )
     )

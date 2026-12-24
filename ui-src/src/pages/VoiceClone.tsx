@@ -121,7 +121,7 @@ export function VoiceClonePanel({
         >
           <option value="">choose a voice…</option>
           {info.voices.map((v) => (
-            <option key={v.id} value={v.id}>
+            <option key={v.id} value={v.id} translate="no">
               {v.name}
             </option>
           ))}

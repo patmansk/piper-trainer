@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, del, get, patch } from "../api";
+import { ask } from "../i18n";
 import { usePoll } from "../hooks";
 import {
   Panel,
@@ -74,7 +75,7 @@ function DefinitionPanel(props: {
         <tbody>
           {Object.entries(props.definition).map(([k, v]) => (
             <tr key={k}>
-              <td className="mono">{k}</td>
+              <td className="mono" translate="no">{k}</td>
               {editKey === k ? (
                 <td>
                   <input
@@ -89,7 +90,7 @@ function DefinitionPanel(props: {
                   />
                 </td>
               ) : (
-                <td className="mono defval">{defValueToText(v)}</td>
+                <td className="mono defval" translate="no">{defValueToText(v)}</td>
               )}
               <td>
                 {k === "name" ? (
@@ -206,7 +207,7 @@ export function ProjectPage({ name }: { name: string }) {
   }
 
   async function doDelete(): Promise<void> {
-    if (!confirm(`Move project "${name}" to .trash? Nothing is destroyed.`))
+    if (!ask(`Move project "${name}" to .trash? Nothing is destroyed.`))
       return;
     setActionError("");
     try {

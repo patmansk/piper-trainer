@@ -43,7 +43,7 @@ export function ProjectsPage() {
             {rows.map((p) => (
               <tr key={p.name}>
                 <td>
-                  <a href={`#/project/${p.name}`}>{p.name}</a>
+                  <a translate="no" href={`#/project/${p.name}`}>{p.name}</a>
                 </td>
                 <td className="num">{p.clips}</td>
                 <td className="num">{p.minutes ?? "-"}</td>
