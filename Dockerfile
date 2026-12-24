@@ -45,6 +45,11 @@ FROM python:3.12-slim-bookworm
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu124
 ARG TORCH_VERSION=2.6.0
 ARG PIPER_REF=v1.7.0
+# ROCm only: keep the GPU kernels of this one architecture (e.g. gfx1100)
+# and drop the others. The generic PyTorch wheels ship kernels for every
+# supported AMD card, ~6 GB of which a single machine can never load.
+# Empty = keep everything.
+ARG ROCM_KEEP_ARCH=
 ARG DEEPFILTER_VERSION=0.5.6
 ARG WHISPER_MODEL=large-v3
 
@@ -96,10 +101,14 @@ RUN curl -fsSL -o /usr/local/bin/deep-filter \
 #     are the only match).
 # When AMD rotates the index again the build fails HERE and pip's error
 # lists the surviving generations — bump the pin deliberately.
-RUN python3 -m pip install --index-url "${TORCH_INDEX_URL}" \
+# The kernel pruning must share this layer: a later RUN would only hide the
+# files, not shrink the image.
+COPY scripts/prune_rocm_kernels.py /tmp/prune_rocm_kernels.py
+RUN { python3 -m pip install --index-url "${TORCH_INDEX_URL}" \
         "torch==${TORCH_VERSION}" "torchaudio==${TORCH_VERSION}" \
     || python3 -m pip install --index-url "${TORCH_INDEX_URL}" \
-        "torch==${TORCH_VERSION}.*" "torchaudio==${TORCH_VERSION}.*" 
+        "torch==${TORCH_VERSION}.*" "torchaudio==${TORCH_VERSION}.*"; } \
+    && python3 /tmp/prune_rocm_kernels.py "${ROCM_KEEP_ARCH}"
 
 # --------------------------------------------------------------- piper1-gpl
 # PIPER_REF is pinned (default v1.7.0) so a --no-cache rebuild reproduces
@@ -113,9 +122,11 @@ RUN git clone --depth 1 --branch "${PIPER_REF}" \
 WORKDIR /opt/piper1-gpl
 
 # Build-time deps. NOTE: scikit-build (legacy), NOT scikit-build-core —
-# setup.py imports `skbuild`.
+# setup.py imports `skbuild`. scikit-build 1.0 became a wrapper around
+# scikit-build-core and refuses the editable install below ("setuptools
+# editable installs require editable.mode = 'inplace'").
 RUN python3 -m pip install \
-        scikit-build setuptools wheel cmake ninja cython onnxscript
+        "scikit-build<1" setuptools wheel cmake ninja cython onnxscript
 
 # --- C extension 1: espeakbridge + vendored espeak-ng-data (CMake) -----------
 # pyproject.toml declares build-backend = "setuptools.build_meta" while
@@ -160,6 +171,8 @@ RUN python3 -m pip install \
 RUN python3 -m pip install -e '.[train]' --no-build-isolation --no-deps
 
 # ----------------------------------------------------- pipeline dependencies
+# transformers: GPU speech recognition for the clip check of synthesized
+# datasets. faster-whisper (CTranslate2) has no ROCm backend; torch does.
 # inflect: spoken-form number expansion during transcribe (textnorm). Its
 # absence does not fail anything — the fallback keeps digits — so it must
 # ship here or fresh transcripts silently come out with "9000" unread.
@@ -168,7 +181,8 @@ RUN python3 -m pip install \
         faster-whisper \
         "inflect>=7" \
         soundfile \
-        numpy
+        numpy \
+        "transformers>=4.56,<5"
 
 # --------------------------------------------------- API server + Bones UI
 # The [api] extra's runtime deps, installed explicitly because the editable

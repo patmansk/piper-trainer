@@ -28,6 +28,15 @@
 #                        + busy -> first free port upward)
 #   ROCM_TORCH_VERSION   torch pin for `build`         (default: 2.10.0; must
 #                        exist on the rolling gfx1151 index — see Dockerfile)
+#   ROCM_ARCH            GPU architecture, e.g. gfx1100 (default: autodetect;
+#                        picks the torch index and pin for `build`)
+#   HIP_VISIBLE_DEVICES  GPU index to use (default: the largest AMD GPU, so a
+#                        Ryzen's integrated graphics is never picked)
+#   VOICE_CLONE_URL      ElevenLabs-compatible speech server to synthesize
+#                        datasets from, e.g. http://192.168.1.10:3900
+#   VOICE_CLONE_KEY_FILE file holding that server's API key
+#   HOMEASSISTANT_DEPLOY set to 1 when contrib/homeassistant is installed;
+#                        shows the "install in Home Assistant" button
 #   SHELL_IN   set to 1 to drop into a shell instead of running the CLI
 
 set -euo pipefail
@@ -43,6 +52,31 @@ if [[ -z "${ENGINE:-}" ]]; then
     fi
 fi
 
+# ----------------------------------------------------------------- AMD GPU
+# The kernel lists every AMD GPU under kfd/topology: gfx_target_version
+# 110000 is gfx1100, 110501 is gfx1151. Picks the one with the most SIMDs
+# (the discrete card) and its index among the GPU nodes, which is the index
+# HIP uses. Prints "<arch> <index>", or nothing without an AMD GPU.
+detect_amd() {
+    local f simd ver best=0 idx=0 arch="" pick=0
+    for f in $(ls -v /sys/class/kfd/kfd/topology/nodes/*/properties 2>/dev/null); do
+        simd="$(awk '$1=="simd_count"{print $2}' "$f")"
+        ver="$(awk '$1=="gfx_target_version"{print $2}' "$f")"
+        [[ "${simd:-0}" -gt 0 ]] || continue
+        if (( simd > best )); then
+            best=$simd; pick=$idx
+            arch="$(printf 'gfx%d%x%x' $((ver / 10000)) $((ver / 100 % 100)) $((ver % 100)))"
+        fi
+        idx=$((idx + 1))
+    done
+    [[ -n "$arch" ]] && echo "$arch $pick"
+    return 0
+}
+if [[ "$VARIANT" == "rocm" ]]; then
+    read -r amd_arch amd_index <<<"$(detect_amd) " || true
+    ROCM_ARCH="${ROCM_ARCH:-${amd_arch:-gfx1151}}"
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ----------------------------------------------------------------- build
@@ -55,9 +89,17 @@ if [[ "${1:-}" == "build" ]]; then
     shift
     bargs=()
     if [[ "$VARIANT" == "rocm" ]]; then
+        if [[ "$ROCM_ARCH" == "gfx1151" ]]; then
+            index=https://rocm.nightlies.amd.com/v2/gfx1151/; pin=2.10.0; keep=""
+        else
+            # PyTorch's own stable ROCm wheels; verified on gfx1100 (RX 7900)
+            index=https://download.pytorch.org/whl/rocm6.4; pin=2.9.1; keep="$ROCM_ARCH"
+        fi
+        echo "building for $ROCM_ARCH" >&2
         bargs+=(
-            --build-arg "TORCH_INDEX_URL=${ROCM_TORCH_INDEX_URL:-https://rocm.nightlies.amd.com/v2/gfx1151/}"
-            --build-arg "TORCH_VERSION=${ROCM_TORCH_VERSION:-2.10.0}")
+            --build-arg "TORCH_INDEX_URL=${ROCM_TORCH_INDEX_URL:-$index}"
+            --build-arg "TORCH_VERSION=${ROCM_TORCH_VERSION:-$pin}"
+            --build-arg "ROCM_KEEP_ARCH=$keep")
     fi
     exec "$ENGINE" build "${bargs[@]}" -t "$IMAGE" "$@" "$SCRIPT_DIR"
 fi
@@ -65,7 +107,9 @@ fi
 mkdir -p "$WORKSPACE"
 WORKSPACE="$(cd "$WORKSPACE" && pwd)"
 
-args=(--rm -it)
+args=(--rm)
+# No terminal when started from a desktop icon or a systemd unit
+if [[ -t 0 && -t 1 ]]; then args+=(-it); fi
 
 # ---------------------------------------------------------------- user / uid
 rootless=0
@@ -90,6 +134,13 @@ fi
 case "$VARIANT" in
   rocm)
     args+=(--device /dev/kfd --device /dev/dri --security-opt seccomp=unconfined)
+    # One GPU only: ROCm would otherwise also enumerate the CPU's graphics.
+    args+=(-e "HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-${amd_index:-0}}")
+    # RDNA3 (gfx110x): SDMA copies end in a GPU memory access fault during
+    # training on ROCm 6.4; blit kernels are stable.
+    if [[ "$ROCM_ARCH" == gfx110* ]]; then
+        args+=(-e "HSA_ENABLE_SDMA=${HSA_ENABLE_SDMA:-0}")
+    fi
     if [[ "$ENGINE" == "podman" ]]; then
         args+=(--group-add keep-groups)
     else
@@ -116,6 +167,22 @@ if command -v getenforce >/dev/null 2>&1 && [[ "$(getenforce)" != "Disabled" ]];
     mount_opts=":Z"
 fi
 args+=(-v "${WORKSPACE}:/workspace${mount_opts}")
+
+# ------------------------------------------------- voice clone server, deploy
+if [[ -n "${VOICE_CLONE_URL:-}" ]]; then
+    args+=(-e "VOICE_CLONE_URL=$VOICE_CLONE_URL")
+fi
+if [[ -n "${VOICE_CLONE_KEY_FILE:-}" ]]; then
+    # Read here and handed over by name only, so the key shows up neither in
+    # the process list nor on the volume. KEY=value files work too.
+    VOICE_CLONE_KEY="$(head -n1 "$VOICE_CLONE_KEY_FILE" | sed 's/^[A-Z_]\+=\(.\+\)/\1/')"
+    export VOICE_CLONE_KEY
+    args+=(-e VOICE_CLONE_KEY)
+fi
+if [[ -n "${HOMEASSISTANT_DEPLOY:-}" ]]; then
+    args+=(-e "HOMEASSISTANT_DEPLOY=$HOMEASSISTANT_DEPLOY")
+fi
+if [[ -n "${CONTAINER_NAME:-}" ]]; then args+=(--name "$CONTAINER_NAME" --replace); fi
 
 # training and Whisper both want more than the 64 MB default
 args+=(--shm-size 8g)
