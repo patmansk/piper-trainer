@@ -397,10 +397,10 @@ export const exact: Record<string, string> = {
   "continue this run": "Training fortsetzen",
   "weights-only start from a base voice: the epoch count begins at zero":
     "Beginnt mit einer fertigen Stimme; die Epochen zählen ab null",
-  "start from this voice": "von dieser Stimme ausgehen",
-  "no base checkpoint: train a fresh voice from nothing":
-    "Ohne Basis-Stimme: trainiert eine Stimme ganz von vorn",
-  "from scratch": "bei null anfangen",
+  "start from a base voice": "neu beginnen mit einer Basis-Stimme",
+  "the voice learns to speak from nothing: needs many hours of recordings and far more epochs — rarely what you want":
+    "Die Stimme lernt das Sprechen von Grund auf: braucht viele Stunden Aufnahmen und weit mehr Epochen — selten sinnvoll",
+  "from scratch, without a base voice": "ganz ohne Basis-Stimme",
   "base voice": "Basis-Stimme",
   "— pick a base voice —": "— Basis-Stimme wählen —",
   "on disk — downloaded base voices": "vorhanden — geladene Basis-Stimmen",
@@ -606,6 +606,7 @@ export const patterns: [RegExp, To][] = [
 
   [/^fetch failed: (.+)$/, (m, t) => `Laden fehlgeschlagen: ${t(m[1])}`],
   [/^Start training\?$/, "Training starten?"],
+  [/^start from the base voice (.+)$/, "neu beginnen mit der Basis-Stimme $1"],
   [/^continue: (\S+) more epochs$/, "Fortsetzen: $1 weitere Epochen"],
   [/^warmstart: (\S+) epochs from (.+)$/, "$1 Epochen, ausgehend von $2"],
   [/^scratch: (\S+) epochs from nothing$/, "$1 Epochen, ganz von vorn"],

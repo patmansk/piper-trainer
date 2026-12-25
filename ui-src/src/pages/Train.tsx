@@ -14,7 +14,7 @@ import type {
 
 // The Train screen (§6.4). Two deliberate framings, never mixed:
 //  - "continue this run"  → add_epochs, resume auto (optimizer + counter)
-//  - "start from this voice" → warmstart weights + max_epochs from zero
+//  - "start from a base voice" → warmstart weights + max_epochs from zero
 // The §1.4 ceiling rule is encoded by which param the screen submits;
 // the page never shows an absolute epoch ceiling for a resume.
 // Everything else is honest projection: the wall-clock estimate exists
@@ -369,6 +369,10 @@ export function TrainPage({ name }: { name: string }) {
     ? Math.max(...runCkpts.map((c) => c.epoch ?? 0))
     : null;
   const warmPath = warmstartPath(warmSel, ckpts);
+  // "de/de_DE/thorsten/medium" → "thorsten · medium"; a run → its file name
+  const warmName = warmSel.startsWith("r:")
+    ? warmSel.split("/").pop()
+    : warmSel.split("/").slice(-2).join(" · ");
   const n = parseInt(epochs, 10);
   const b = parseInt(batch, 10);
   const ready =
@@ -534,16 +538,16 @@ export function TrainPage({ name }: { name: string }) {
             checked={mode === "warm"}
             onChange={() => pickMode("warm")}
           />
-          start from this voice
+          {warmName ? `start from the base voice ${warmName}` : "start from a base voice"}
         </label>
-        <label className="inline" title="no base checkpoint: train a fresh voice from nothing">
+        <label className="inline" title="the voice learns to speak from nothing: needs many hours of recordings and far more epochs — rarely what you want">
           <input
             type="radio"
             name="mode"
             checked={mode === "scratch"}
             onChange={() => pickMode("scratch")}
           />
-          from scratch
+          from scratch, without a base voice
         </label>
       </div>
       {mode === "warm" && (
