@@ -219,6 +219,13 @@ RUN python3 /tmp/patch_nan_guard.py \
         /opt/piper1-gpl/src/piper/train/vits/lightning.py \
     && rm /tmp/patch_nan_guard.py
 
+# --- Patch: resuming must not warmstart again ---------------------------------
+# Without it "continue this run" silently starts over from the base voice.
+COPY scripts/patch_resume.py /tmp/patch_resume.py
+RUN python3 /tmp/patch_resume.py \
+        /opt/piper1-gpl/src/piper/train/vits/lightning.py \
+    && rm /tmp/patch_resume.py
+
 COPY pyproject.toml /opt/piper-trainer/pyproject.toml
 COPY src /opt/piper-trainer/src
 COPY --from=ui-build /out/ /opt/piper-trainer/src/piper_trainer/ui/
