@@ -198,7 +198,7 @@ export function ProjectPage({ name }: { name: string }) {
               espeak_voice: (d.espeak_voice as string | null) ?? null,
               tier: (d.tier as string | null) ?? null,
               catalog_path: (d.catalog_path as string | null) ?? null,
-              target_epochs: (d.target_epochs as number | null) ?? null,
+              target_epochs: (d.target_epochs as Record<string, number> | null) ?? null,
               transcripts_provided: (d.transcripts_provided as boolean | null) ?? null,
             },
           }

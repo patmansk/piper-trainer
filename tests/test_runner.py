@@ -134,8 +134,8 @@ def test_train_add_epochs_implies_resume_auto(tmp_path, monkeypatch):
     result = runner.execute(jd)
 
     assert seen["resume"] == ckpt
-    assert seen["max_epochs"] == 110  # 100 in the checkpoint + 10 more
-    assert result["max_epochs"] == 110
+    assert seen["max_epochs"] == 111  # epochs 0..100 done + 10 more
+    assert result["max_epochs"] == 111
 
 
 def test_transcribe_emits_target_and_per_clip_progress(

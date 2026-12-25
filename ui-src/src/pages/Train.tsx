@@ -193,22 +193,6 @@ export function TrainPage({ name }: { name: string }) {
               : "scratch",
           );
         }
-        // resume hint: continue from where the last run stopped
-        const ep = Math.max(
-          -1,
-          ...cks.filter((c) => c.source === "run").map((c) => c.epoch ?? -1),
-        );
-        if (savedDials.epochs === undefined) {
-          // Fine-tuning effort follows the material: about a million clip
-          // passes, so 1800 clips get 600 epochs instead of days of 4000.
-          const warm = d.config.catalog_path || cks.length > 0;
-          const rows = d.dataset.rows;
-          const fresh =
-            warm && rows > 0
-              ? Math.min(4000, Math.max(300, Math.round(1e4 / rows) * 100))
-              : 4000;
-          setEpochs(String(ep >= 0 ? 1000 : fresh));
-        }
       })
       .catch((e: Error) => {
         if (!alive) return;
@@ -355,6 +339,32 @@ export function TrainPage({ name }: { name: string }) {
     }
     return out;
   }, [cat, ckpts]);
+  // The suggested number follows the mode until one is typed: "continue"
+  // counts further epochs, the other two count the whole run.
+  useEffect(() => {
+    if (detail === null || epochsTyped.current) return;
+    if (mode === "continue") {
+      const done =
+        1 + Math.max(-1, ...ckpts.filter((c) => c.source === "run")
+          .map((c) => c.epoch ?? -1));
+      const target = detail.config.target_epochs?.[detail.config.tier ?? ""];
+      // the rest of the planned run; a finished one gets a small extension
+      setEpochs(String(target && target > done ? target - done : 100));
+      return;
+    }
+    // Fine-tuning effort follows the material: about a million clip passes,
+    // so 1800 clips get 600 epochs instead of days of 4000.
+    const rows = detail.dataset.rows;
+    setEpochs(String(
+      mode === "warm" && rows > 0
+        ? Math.min(4000, Math.max(300, Math.round(1e4 / rows) * 100))
+        : 4000,
+    ));
+  }, [detail, ckpts, mode]);
+  const pickMode = (m: Mode): void => {
+    epochsTyped.current = false; // "300 more" is not "300 in total"
+    setMode(m);
+  };
   const lastRunEpoch = runCkpts.length
     ? Math.max(...runCkpts.map((c) => c.epoch ?? 0))
     : null;
@@ -406,6 +416,7 @@ export function TrainPage({ name }: { name: string }) {
         params,
       });
       setRunId(job2.id);
+      epochsTyped.current = false; // spent: the next run gets a fresh default
       setMessage(`train job queued — watch it below`);
       get<Checkpoint[]>(`/projects/${name}/checkpoints`)
         .then(setCkpts)
@@ -512,7 +523,7 @@ export function TrainPage({ name }: { name: string }) {
             name="mode"
             checked={mode === "continue"}
             disabled={runCkpts.length === 0}
-            onChange={() => setMode("continue")}
+            onChange={() => pickMode("continue")}
           />
           continue this run{lastRunEpoch !== null ? ` (at epoch ${lastRunEpoch})` : ""}
         </label>
@@ -521,7 +532,7 @@ export function TrainPage({ name }: { name: string }) {
             type="radio"
             name="mode"
             checked={mode === "warm"}
-            onChange={() => setMode("warm")}
+            onChange={() => pickMode("warm")}
           />
           start from this voice
         </label>
@@ -530,7 +541,7 @@ export function TrainPage({ name }: { name: string }) {
             type="radio"
             name="mode"
             checked={mode === "scratch"}
-            onChange={() => setMode("scratch")}
+            onChange={() => pickMode("scratch")}
           />
           from scratch
         </label>

@@ -48,7 +48,7 @@ export interface ProjectConfig {
   espeak_voice?: string | null;
   tier?: string | null;
   catalog_path?: string | null;
-  target_epochs?: number | null;
+  target_epochs?: Record<string, number> | null; // by tier
   transcripts_provided?: boolean | null;
 }
 

@@ -279,7 +279,7 @@ def _train(project: Project, params: dict, emit) -> dict:
     # the absolute counter instead of the epochs this run actually trained
     # would under-project the finish line by that factor.
     return {"tier": tier, "max_epochs": max_epochs,
-            "start_epoch": ckpt_epoch or 0,
+            "start_epoch": 0 if ckpt_epoch is None else ckpt_epoch + 1,
             "checkpoint": str(latest) if latest else None}
 
 
@@ -786,7 +786,8 @@ def _preview_train(project: Project, params: dict, emit) -> dict:
         ckpt_epoch, params.get("add_epochs"), params.get("max_epochs"))
     if resume is not None:
         train_mod.check_resume_ceiling(ckpt_epoch, max_epochs)
-    remaining_epochs = max_epochs - (ckpt_epoch or 0)
+    remaining_epochs = max_epochs - (
+        0 if ckpt_epoch is None else ckpt_epoch + 1)
 
     pdir = _preview_dir(project, params, "train")
     cmd = train_mod.build_command(

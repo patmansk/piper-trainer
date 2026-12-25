@@ -1,6 +1,7 @@
 """Build and run the piper1-gpl training command."""
 from __future__ import annotations
 
+import functools
 import json
 import subprocess
 import sys
@@ -16,8 +17,9 @@ def resolve_max_epochs(checkpoint_epoch: int | None,
                        max_epochs: int | None) -> int:
     """Effective --trainer.max_epochs from --max-epochs / --add-epochs.
 
-    --add-epochs is relative: max_epochs = checkpoint_epoch + N. Pure so the
-    CLI and the future API layer share the arithmetic (design doc §1.4).
+    --add-epochs is relative to the epochs completed. Lightning counts from
+    zero, so a checkpoint at epoch 299 has 300 behind it, and 300 more end at
+    600. Pure so the CLI and the API share the arithmetic (design doc §1.4).
     """
     if max_epochs is None:
         max_epochs = DEFAULT_MAX_EPOCHS
@@ -26,27 +28,41 @@ def resolve_max_epochs(checkpoint_epoch: int | None,
     if checkpoint_epoch is None:
         raise RuntimeError(
             "--add-epochs needs a checkpoint with a readable epoch")
-    return checkpoint_epoch + add_epochs
+    return checkpoint_epoch + 1 + add_epochs
 
 
 def check_resume_ceiling(checkpoint_epoch: int | None,
                          max_epochs: int) -> None:
     """Refuse a resume that would exit immediately: --ckpt_path restores the
     epoch counter, and max_epochs is an absolute ceiling."""
-    if checkpoint_epoch is not None and checkpoint_epoch >= max_epochs:
+    if checkpoint_epoch is not None and checkpoint_epoch + 1 >= max_epochs:
         raise RuntimeError(
             f"checkpoint is at epoch {checkpoint_epoch} and max_epochs is "
             f"{max_epochs} — training would exit without doing anything. "
-            f"Use --max-epochs {checkpoint_epoch + 1} or higher, or "
+            f"Use --max-epochs {checkpoint_epoch + 2} or higher, or "
             f"--add-epochs N to train N more.")
 
 
 def checkpoint_epoch(ckpt: Path) -> int | None:
-    """Epoch recorded in a Lightning checkpoint, or None if unreadable."""
+    """Epoch recorded in a Lightning checkpoint, or None if unreadable.
+
+    The UI asks for every checkpoint of a project on each page load, and they
+    are close to a gigabyte each: map the file instead of reading it, and
+    remember the answer until the file changes."""
+    try:
+        st = ckpt.stat()
+    except OSError:
+        return None
+    return _epoch_of(str(ckpt), st.st_mtime_ns, st.st_size)
+
+
+@functools.lru_cache(maxsize=512)
+def _epoch_of(ckpt: str, _mtime_ns: int, _size: int) -> int | None:
     import torch
 
     try:
-        data = torch.load(str(ckpt), map_location="cpu", weights_only=False)
+        data = torch.load(ckpt, map_location="cpu", weights_only=False,
+                          mmap=True)
     except Exception:  # noqa: BLE001
         return None
     epoch = data.get("epoch") if isinstance(data, dict) else None

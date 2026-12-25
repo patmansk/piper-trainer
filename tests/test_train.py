@@ -116,7 +116,8 @@ def test_build_command_uses_voice_stem(tmp_path):
 # ------------------------------------------------------- epoch resolution
 
 def test_resolve_max_epochs():
-    assert resolve_max_epochs(9999, 100, None) == 10099
+    assert resolve_max_epochs(9999, 100, None) == 10100
+    assert resolve_max_epochs(299, 300, None) == 600   # 0..299 are done
     assert resolve_max_epochs(10, None, 500) == 500
     assert resolve_max_epochs(None, None, None) == 4000  # default
 
@@ -130,11 +131,13 @@ def test_check_resume_ceiling_refuses_and_names_numbers():
     with pytest.raises(RuntimeError, match="epoch 9999"):
         check_resume_ceiling(9999, 4000)
     with pytest.raises(RuntimeError, match="max_epochs is 10"):
-        check_resume_ceiling(10, 10)  # equal is already a no-op
+        check_resume_ceiling(10, 10)
+    with pytest.raises(RuntimeError, match="max_epochs is 10"):
+        check_resume_ceiling(9, 10)   # epochs 0..9 are all ten
 
 
 def test_check_resume_ceiling_passes():
-    check_resume_ceiling(9, 10)
+    check_resume_ceiling(8, 10)
     check_resume_ceiling(None, 10)  # unreadable epoch: cannot check, proceed
 
 

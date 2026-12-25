@@ -343,8 +343,8 @@ def test_train_preview_resume_adds_global_steps(
     i = commands[0].index("--trainer.max_steps")
     assert commands[0][i + 1] == "3120"
     assert result["mode"] == "resume"
-    assert result["target_epochs"] == 150
-    assert result["remaining_epochs"] == 50  # 150 ceiling - 100 at checkpoint
+    assert result["target_epochs"] == 151
+    assert result["remaining_epochs"] == 50  # 151 ceiling - 101 done
     # empty log -> wall-clock rate, and the result says so honestly
     assert result["rate_source"] == "wall-clock"
     assert 0 < result["steps_per_sec"] < 1000
