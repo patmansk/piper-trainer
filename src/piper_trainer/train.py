@@ -203,7 +203,12 @@ def oom_hint(tail: list[str]) -> str | None:
     """An actionable message when the captured output ends in a CUDA
     out-of-memory traceback — the default 'exited with code 1' hides a
     fixable dial behind what reads as a crash."""
-    if "OutOfMemoryError" not in "".join(tail):
+    text = "".join(tail)
+    if "training diverged:" in text:    # scripts/patch_nan_guard.py
+        return ("training diverged: the numbers became invalid (NaN) and did "
+                "not recover. The last checkpoint is still good — continue "
+                "this run from it")
+    if "OutOfMemoryError" not in text:
         return None
     return ("CUDA out of memory: this batch size does not fit the GPU — "
             "run again with a smaller batch size (try 16, then 8) or a "

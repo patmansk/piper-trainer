@@ -212,6 +212,13 @@ RUN python3 -m pip install \
 EXPOSE 8000
 
 # --------------------------------------------------------- piper-trainer CLI
+# --- Patch: skip training steps whose gradients are NaN/inf -------------------
+# Fails the build if piper's training step no longer looks as expected.
+COPY scripts/patch_nan_guard.py /tmp/patch_nan_guard.py
+RUN python3 /tmp/patch_nan_guard.py \
+        /opt/piper1-gpl/src/piper/train/vits/lightning.py \
+    && rm /tmp/patch_nan_guard.py
+
 COPY pyproject.toml /opt/piper-trainer/pyproject.toml
 COPY src /opt/piper-trainer/src
 COPY --from=ui-build /out/ /opt/piper-trainer/src/piper_trainer/ui/

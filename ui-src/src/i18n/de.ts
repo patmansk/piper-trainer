@@ -667,6 +667,8 @@ export const patterns: [RegExp, To][] = [
   [/^not a recognized audio type: (.+)$/, "Kein bekanntes Audioformat: $1"],
   [/^validation failed; fix the errors before training: (.+)$/,
     "Die Prüfung hat Fehler gefunden, behebe sie vor dem Training: $1"],
+  [/^training diverged: .+$/,
+    "Das Training ist entgleist (ungültige Zahlen, NaN). Der letzte Zwischenstand ist in Ordnung — wähle „Training fortsetzen“."],
   [/^training exited with code (.+)$/, "Das Training wurde mit Fehlercode $1 beendet"],
   [/^exited with code (.+)$/, "mit Fehlercode $1 beendet"],
   [/^CUDA out of memory: .+$/,
